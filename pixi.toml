@@ -1,6 +1,6 @@
 [workspace]
 name = "yggdrasil-rapidjson"
-version = "1.1.0.7"
+version = "1.1.0.8"
 description = "Version of rapidjson with extended support for yggdrasil"
 authors = ["Meagan Lang <langmm.astro@gmail.com>"]
 channels = ["conda-forge"]
@@ -205,12 +205,12 @@ description = "Enable the tracked git hooks in githooks/"
 cmd = "git config core.hooksPath githooks"
 default-environment = "dev"
 
-[tasks.bump-version]
-description = "Bump the version"
-cmd = "scripts/bump_version.sh"
+[tasks.update-version]
+description = "Update the version"
+cmd = "python scripts/update_version.py"
 default-environment = "dev"
 
 [tasks.make-release]
 description = "Create a release tag, bumping the version in pixi.toml and CMakeLists.txt"
-cmd = "scripts/make_release.sh"
+cmd  = "python scripts/update_version.py --changelog --commit --tag=push --release"
 default-environment = "dev"

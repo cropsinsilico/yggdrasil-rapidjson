@@ -1543,7 +1543,7 @@ typedef GenericUnits<UTF8<char> > Units;
   static CachedLUT<Unit> _unprefixable_units(
     // Imperial units
     PACK_UNIT(VSTR("mil", "thou", "thousandth"), VSTR("mil"), dimensions::length, 1.0e-3 * constants::m_per_inch),
-    PACK_UNIT("incl", "incl", dimensions::length, constants::m_per_inch),
+    PACK_UNIT(VSTR("inch", "inches"), VSTR("in"), dimensions::length, constants::m_per_inch),
     PACK_UNIT("feet", "ft", dimensions::length, constants::m_per_ft),
     PACK_UNIT("yard", "yd", dimensions::length, 0.9144),
     PACK_UNIT("mile", "mi", dimensions::length, 1609.344),

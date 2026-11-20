@@ -11,7 +11,7 @@ name: Test of conda recipe build
 
 jobs:
   build-conda:
-    name: Build and test conda recipe on ${{ matrix.os }} (Python ${{ matrix.python-version }}
+    name: Build and test conda recipe on ${{ matrix.os }} (Python ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
     defaults:
       run:
