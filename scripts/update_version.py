@@ -356,14 +356,20 @@ def create_release(root: Path, version: str) -> bool:
     return True
 
 
+def has_uncommitted_changes(root: Path, relative: str) -> bool:
+    """Return True if the file has staged or unstaged uncommitted changes."""
+    for args in (
+        ["git", "diff", "--quiet", "--", relative],
+        ["git", "diff", "--cached", "--quiet", "--", relative],
+    ):
+        if not run_and_check(args, cwd=root):
+            return True
+    return False
+
+
 def has_changes(root: Path, relative: str) -> bool:
     """Return True if the file has uncommitted changes in the working tree."""
-    return (
-        not run_and_check(
-            ["git", "diff", "--quiet", "--", relative],
-            cwd=root
-        )
-    )
+    return has_uncommitted_changes(root, relative)
 
 
 def default_branch(root: Path) -> str | None:
@@ -444,6 +450,20 @@ def main() -> int:
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parents[1]
+
+    if args.commit:
+        tracked = list(PATTERNS.keys())
+        if args.changelog:
+            tracked.append(CHANGELOG_BASE)
+        dirty = [p for p in tracked if has_uncommitted_changes(root, p)]
+        if dirty:
+            print(
+                "update-version: error: refusing to --commit because there "
+                "are uncommitted changes in files that would be updated: "
+                + ", ".join(dirty),
+                file=sys.stderr,
+            )
+            return 1
 
     if args.version is not None:
         version = args.version
