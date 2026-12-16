@@ -44,6 +44,9 @@ PATTERNS = {
 OPTIONAL_PATTERNS = [
     "pyproject.toml", "CMakeLists.txt",
 ]
+ALTERNATE_LOCATIONS = {
+    "conda.recipe/recipe.yaml": "recipe/recipe.yaml",
+}
 
 NPARTS_VERSION = len(EXAMPLE_VERSION.split("."))
 SEMVER = re.compile(
@@ -54,12 +57,25 @@ BASE_VERSION = re.compile(
     r"v?" + r"\.".join(NPARTS_VERSION * [r"(\d+)"])
     + r"(?:[-+][0-9A-Za-z.+-]+)?\Z"
 )
-CHANGELOG_BASE = "CHANGELOG.md"
-CHANGELOG_VERSION_PREFIX = r"^(?P<indent>\s*)\#+\s+v?"
+CHANGELOG_BASE = None
+CHANGELOG_NAMES = [
+    "CHANGELOG.md",
+    "CHANGELOG.rst",
+    "CHANGES.md",
+    "CHANGES.rst",
+]
+for CHANGELOG_BASE in CHANGELOG_NAMES:
+    if (Path(__file__).resolve().parents[1] / CHANGELOG_BASE).exists():
+        break
+if CHANGELOG_BASE.endswith(".md"):
+    CHANGELOG_VERSION_PREFIX = r"^(?P<indent>\s*)\#+\s+v?"
+else:
+    CHANGELOG_VERSION_PREFIX = r"^(?P<indent>\s*)v?"
 CHANGELOG_VERSION_HEADING = re.compile(
     CHANGELOG_VERSION_PREFIX
     + r"(?P<version>" + r"\.".join(NPARTS_VERSION * [r"\d+"]) + ")"
     + r"(?:[-+][0-9A-Za-z.+-]+)?",
+    # + r"(?:\s+(?P<date>\(\d+\-\d+\-\d+\)))?\s*$",
     re.MULTILINE
 )
 PIXI_VERSION = re.compile(r'(?m)^version\s*=\s*"([^"]+)"')
@@ -73,17 +89,26 @@ def parse_base(value: str) -> tuple | None:
     return tuple(int(part) for part in match.groups())
 
 
-def next_patch(base: tuple) -> str:
+def next_version(base: tuple, part: str = "patch") -> str:
     base_next = list(base)
-    base_next[-1] += 1
+    if part == "patch":
+        base_next[-1] += 1
+    elif part == "minor":
+        base_next[-2] += 1
+        base_next[-1] = 0
+    elif part == "major":
+        base_next[-3] += 1
+        base_next[-1] = 0
+        base_next[-2] = 0
+    else:
+        raise ValueError(part)
     return ".".join(str(x) for x in base_next)
-    # major, minor, patch, exten = base
-    # return f"{major}.{minor}.{patch}.{exten + 1}"
 
 
 def run_and_check(cmd: list, dry_run: bool = False,
                   ask_user: bool | str = False,
                   root: str | None = None,
+                  quiet: bool = False,
                   **kwargs) -> bool | str:
     r"""Run a subprocess with checks and logging."""
     kwargs.setdefault("check", False)
@@ -102,22 +127,24 @@ def run_and_check(cmd: list, dry_run: bool = False,
             print("update-version: aborted by user")
             return False
     if dry_run:
-        print("DRY-RUN:" + ' '.join(cmd))
+        print("DRY-RUN: " + ' '.join(cmd))
         if kwargs.get("capture_output", False):
             return "fake output"
         return True
     try:
         result = subprocess.run(cmd, **kwargs)
     except OSError as exc:
-        print(f"update-version: error: cannot run {cmd[0]}: {exc}",
-              file=sys.stderr)
+        if not quiet:
+            print(f"update-version: error: cannot run {cmd[0]}: {exc}",
+                  file=sys.stderr)
         return False
     if result.returncode != 0:
-        print(
-            f"update-version: error: \"{' '.join(cmd)}\" failed "
-            f"with exit code {result.returncode}",
-            file=sys.stderr,
-        )
+        if not quiet:
+            print(
+                f"update-version: error: \"{' '.join(cmd)}\" "
+                f"failed with exit code {result.returncode}",
+                file=sys.stderr,
+            )
         return False
     if kwargs.get("capture_output", False):
         return result.stdout
@@ -266,7 +293,8 @@ def update_changelog(root: Path, version: str,
             print(f"update-version: removed existing {version} entry "
                   f"from {CHANGELOG_BASE}")
     return run_and_check(
-        ["git-cliff", "--unreleased", "--tag", new_tag, "--prepend"],
+        ["git-cliff", "--unreleased", "--tag", new_tag,
+         "--prepend", CHANGELOG_BASE],
         cwd=root,
     )
 
@@ -404,7 +432,7 @@ def has_uncommitted_changes(root: Path, relative: str) -> bool:
         ["git", "diff", "--quiet", "--", relative],
         ["git", "diff", "--cached", "--quiet", "--", relative],
     ):
-        if not run_and_check(args, cwd=root):
+        if not run_and_check(args, cwd=root, quiet=True):
             return True
     return False
 
@@ -510,6 +538,10 @@ def main() -> int:
             )
             return 1
 
+    inc_version_part = "patch"
+    if args.version in ["major", "minor", "patch"]:
+        inc_version_part = args.version
+        args.version = None
     if args.version is not None:
         version = args.version
         if SEMVER.fullmatch(version) is None:
@@ -524,7 +556,7 @@ def main() -> int:
             print(f"update-version: error: cannot determine the "
                   f"next version: {exc}", file=sys.stderr)
             return 1
-        version = next_patch(base)
+        version = next_version(base, part=inc_version_part)
         print(f"update-version: Next version: {version} (after "
               f"{source})")
 
@@ -539,8 +571,14 @@ def main() -> int:
             continue
 
         path = root / relative
+        if relative in ALTERNATE_LOCATIONS and not path.is_file():
+            relative = ALTERNATE_LOCATIONS[relative]
+            path = root / relative
         if not path.is_file():
-            if relative not in OPTIONAL_PATTERNS:
+            if relative in OPTIONAL_PATTERNS:
+                print(f"update-version: missing optional "
+                      f"file {relative}")
+            else:
                 print(f"update-version: error: missing file "
                       f"{relative}",
                       file=sys.stderr)
@@ -553,9 +591,13 @@ def main() -> int:
             regex, replacement.format(version=version), text, count=1
         )
         if count != 1:
-            print(f"update-version: error: version not found in "
-                  f"{relative}", file=sys.stderr)
-            failed = True
+            if relative in OPTIONAL_PATTERNS:
+                print(f"update-version: missing version in "
+                      f"optional file {relative}")
+            else:
+                print(f"update-version: error: version not found in "
+                      f"{relative}", file=sys.stderr)
+                failed = True
             continue
         if updated != text:
             path.write_text(updated)
@@ -569,11 +611,15 @@ def main() -> int:
 
     commit_files = list(files_changed)
     if args.changelog:
+        path = root / CHANGELOG_BASE
+        previous = (path.read_text() if path.exists() else "")
         if not update_changelog(root, version,
                                 overwrite=(args.changelog == "overwrite")):
             return 1
+        updated = (path.read_text() if path.exists() else "")
         if ((CHANGELOG_BASE not in commit_files
-             and has_changes(root, CHANGELOG_BASE))):
+             and updated != previous)):
+            # and has_changes(root, CHANGELOG_BASE))):
             commit_files.append(CHANGELOG_BASE)
 
     if commit_files:

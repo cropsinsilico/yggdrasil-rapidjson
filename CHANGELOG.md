@@ -5,7 +5,7 @@ Because YggdrasilRapidJSON continues to merge updates from RapidJSON, the RapidJ
 
 <!-- git-cliff: end of header -->
 
-## 1.1.0.8 - 2026-12-16
+## 1.1.0.8 - 2026-12-17
 
 ### Bug Fixes
 
