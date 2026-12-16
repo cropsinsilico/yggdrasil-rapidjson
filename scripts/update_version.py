@@ -56,10 +56,10 @@ BASE_VERSION = re.compile(
 )
 CHANGELOG_BASE = "CHANGELOG.md"
 CHANGELOG_VERSION_PREFIX = r"^(?P<indent>\s*)\#+\s+v?"
-CHANGELOG_VERSION = re.compile(
+CHANGELOG_VERSION_HEADING = re.compile(
     CHANGELOG_VERSION_PREFIX
     + r"(?P<version>" + r"\.".join(NPARTS_VERSION * [r"\d+"]) + ")"
-    + r"(?:[-+][0-9A-Za-z.+-]+)?\Z",
+    + r"(?:[-+][0-9A-Za-z.+-]+)?",
     re.MULTILINE
 )
 PIXI_VERSION = re.compile(r'(?m)^version\s*=\s*"([^"]+)"')
@@ -205,7 +205,7 @@ def version_from_pixi(root: Path) -> tuple[tuple[int, int, int, int], str]:
 
 def find_changelog_version(contents, version: str | None):
     if version is None:
-        re_version = CHANGELOG_VERSION
+        re_version = CHANGELOG_VERSION_HEADING
     else:
         re_version = re.compile(CHANGELOG_VERSION_PREFIX
                                 + re.escape(version),
@@ -213,16 +213,58 @@ def find_changelog_version(contents, version: str | None):
     return re_version.search(contents)
 
 
-def update_changelog(root: Path, version: str) -> bool:
+def remove_changelog_version(contents: str, version: str,
+                             match: None = None) -> tuple[str, bool]:
+    """Remove an existing changelog section for version, if present."""
+    if match is None:
+        match = find_changelog_version(contents, version=version)
+        if match is None:
+            return contents, False
+    start = match.start() - 1  # New line
+
+    # Find the next version heading after this one.
+    next_match = CHANGELOG_VERSION_HEADING.search(contents, pos=match.end())
+    if next_match is not None:
+        end = next_match.start()
+    else:
+        end = len(contents)
+        # Trim trailing whitespace at end of file but keep one newline.
+        while end > start and contents[end - 1] in " \n\t":
+            end -= 1
+        if end > start:
+            end += 1
+
+    # Also remove a preceding blank line if removing the last section would
+    # otherwise leave extra trailing blank lines, or if followed by another
+    # section keep the blank line separation already present before next.
+    if next_match is None:
+        while start > 0 and contents[start - 1] in " \t":
+            start -= 1
+        if start > 0 and contents[start - 1] == "\n":
+            # keep one blank line before EOF-trimmed content
+            pass
+
+    return contents[:start] + contents[end:], True
+
+
+def update_changelog(root: Path, version: str,
+                     overwrite: bool = False) -> bool:
     """Run git-cliff to prepend the unreleased changes for the new tag."""
     new_tag = f"v{version}"
-    match = find_changelog_version(
-        (root / CHANGELOG_BASE).read_text(),
-        version=version)
+    path = root / CHANGELOG_BASE
+    contents = path.read_text()
+    match = find_changelog_version(contents, version=version)
     if match is not None:
-        print(f"update-version: version {version} is "
-              f"already in {CHANGELOG_BASE}")
-        return True
+        if not overwrite:
+            print(f"update-version: version {version} is "
+                  f"already in {CHANGELOG_BASE}")
+            return True
+        updated, removed = remove_changelog_version(
+            contents, version, match=match)
+        if removed:
+            path.write_text(updated)
+            print(f"update-version: removed existing {version} entry "
+                  f"from {CHANGELOG_BASE}")
     return run_and_check(
         ["git-cliff", "--unreleased", "--tag", new_tag, "--prepend"],
         cwd=root,
@@ -423,9 +465,12 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
-        "--changelog",
-        action="store_true",
-        help="update CHANGELOG.md for the new tag using git-cliff",
+        "--changelog", nargs="?", const=True, default=False,
+        choices=[True, False, "overwrite"],
+        help=(
+            "update CHANGELOG.md for the new tag using git-cliff; "
+            "pass 'overwrite' to replace an existing entry for the version"
+        ),
     )
     parser.add_argument(
         "--commit",  nargs="?", const=True, default=False,
@@ -524,7 +569,8 @@ def main() -> int:
 
     commit_files = list(files_changed)
     if args.changelog:
-        if not update_changelog(root, version):
+        if not update_changelog(root, version,
+                                overwrite=(args.changelog == "overwrite")):
             return 1
         if ((CHANGELOG_BASE not in commit_files
              and has_changes(root, CHANGELOG_BASE))):

@@ -5,6 +5,21 @@ Because YggdrasilRapidJSON continues to merge updates from RapidJSON, the RapidJ
 
 <!-- git-cliff: end of header -->
 
+## 1.1.0.8 - 2026-12-16
+
+### Bug Fixes
+
+- Fix how operations between fractional and percentage units are handled
+- Fix ppm conversion factor
+
+### Miscellaneous Tasks
+
+- Update git hook to match each line
+- Update version of actions/upload-pages-artifact
+- Added pixi tasks for bumping the version, creating tags, and creating releases
+- Disable ilammy/msvc-dev-cmd for tests using pixi environments
+
+
 ## 1.1.0.7 - 2026-11-06
 
 ### Features

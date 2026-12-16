@@ -28,9 +28,9 @@ jobs:
           submodules: true
           fetch-tags: true
 
-      # - name: Set up MSVC Compiler on windows
-      #   uses: ilammy/msvc-dev-cmd@v1
-      #   if: matrix.os == 'windows-latest'
+      - name: Set up MSVC Compiler on windows
+        uses: ilammy/msvc-dev-cmd@v1
+        if: matrix.os == 'windows-latest'
 
       - uses: prefix-dev/setup-pixi@v0.10.2
         with:
