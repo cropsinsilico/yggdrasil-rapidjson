@@ -15,12 +15,12 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python-install: [pip]
-        python-version: ["3.11"]
+        python-version: ["3.13"]
         configuration: [Debug]
       fail-fast: false
     steps:
       - name: Check out repository code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: true
           fetch-tags: true
@@ -78,34 +78,33 @@ jobs:
           ctest -C ${{ matrix.configuration }} --output-on-failure --verbose
 
   test:
-    name: Run tests on ${{ matrix.os }} for Python ${{ matrix.python-version }}
+    name: Run tests on ${{ matrix.os }}, ${{ matrix.environment }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.11"]
-        pixi-environment: [py311]
+        environment: [py313]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-tags: true
-      - uses: prefix-dev/setup-pixi@v0.10.0
+      - uses: prefix-dev/setup-pixi@v0.11.2
         with:
-          environments: test-${{ matrix.pixi-environment }}
+          environments: ${{ matrix.environment }}
       - name: Run tests
-        run: pixi run -e test-${{ matrix.pixi-environment }} all-tests -- --output-on-failure --verbose
+        run: pixi run -e ${{ matrix.environment }} all-tests -- --output-on-failure --verbose
 
   test-coverage:
     name: Run tests with coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-tags: true
-      - uses: prefix-dev/setup-pixi@v0.10.0
+      - uses: prefix-dev/setup-pixi@v0.11.2
         with:
           environments: test
       - name: Run tests
@@ -113,7 +112,7 @@ jobs:
       - name: Upload coverage report
         uses: codecov/codecov-action@v1
         with:
-          name: ubuntu-latest-py315  # ${{ matrix.os }}-${{ matrix.pixi-environment }}
+          name: ubuntu-latest-py315  # ${{ matrix.os }}-${{ matrix.environment }}
           token: ${{ secrets.CODECOV_TOKEN }}
           file: build/coverage/coverage.info
           # directory: build/Testing/CoverageInfo
@@ -123,11 +122,11 @@ jobs:
     name: Run tests on Release version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-tags: true
-      - uses: prefix-dev/setup-pixi@v0.10.0
+      - uses: prefix-dev/setup-pixi@v0.11.2
         with:
           environments: test
       - name: Run tests
@@ -137,11 +136,11 @@ jobs:
     name: Run tests with Yggdrasil extensions disabled
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-tags: true
-      - uses: prefix-dev/setup-pixi@v0.10.0
+      - uses: prefix-dev/setup-pixi@v0.11.2
         with:
           environments: test
       - name: Run tests
@@ -151,11 +150,11 @@ jobs:
     name: Build the docs
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-tags: true
-      - uses: prefix-dev/setup-pixi@v0.10.0
+      - uses: prefix-dev/setup-pixi@v0.11.2
         with:
           environments: docs
       - name: Build docs
@@ -168,8 +167,8 @@ jobs:
     if: always()
     steps:
       - name: All tests ok
-        if: ${{ !(contains(needs.*.result, 'failure')) }}
+        if: ${{ !(contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
         run: exit 0
       - name: Some tests failed
-        if: ${{ contains(needs.*.result, 'failure') }}
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: exit 1

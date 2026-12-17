@@ -1,6 +1,6 @@
 [workspace]
 name = "yggdrasil-rapidjson"
-version = "1.1.0.8"
+version = "1.1.0.9"
 description = "Version of rapidjson with extended support for yggdrasil"
 authors = ["Meagan Lang <langmm.astro@gmail.com>"]
 channels = ["conda-forge"]
@@ -11,69 +11,41 @@ build-variants-files = [
 ]
 
 [dependencies]
-python = ">=3.11"
-numpy = ">=1.13.0"
-
-[feature.py311.dependencies]
-python = "3.11.*"
-
-[feature.py312.dependencies]
-python = "3.12.*"
-
-[feature.py313.dependencies]
-python = "3.13.*"
-
-[feature.py314.dependencies]
-python = "3.14.*"
-
-[feature.py315.dependencies]
-python = "3.15.*"
-libpython = "3.15.*"
-
-[feature.build.dependencies]
 cmake = ">=3.18"
 ninja = "*"
+numpy = ">=1.13.0"
 pkg-config = "*"
+python = ">=3.11"
 # Required by create_metaschema.py
 requests = "*"
 pyyaml = "*"
-# [feature.test.dependencies]
-# gtest = "*"
-gcovr = "*"
-lcov = "*"
 
-[feature.build.target.unix.dependencies]
+[target.unix.dependencies]
 c-compiler = "*"
 cxx-compiler = "*"
 
-[feature.build.target.win-64.dependencies]
+# TODO: Verify this can be removed
+[target.win-64.dependencies]
 vc = "14.5.*"
 vs2026_win-64 = "19.51.*"
+
+[feature.test.dependencies]
+# gtest = "*"
+gcovr = "*"
+lcov = "*"
 
 [feature.docs.dependencies]
 doxygen = "*"
 Jinja2 = "*"
 
 [feature.dev.dependencies]
+conda-index = "*"
+gh = "*"
 git = "*"
 git-cliff = "*"
-gh = "*"
 
 [feature.build-conda.dependencies]
 rattler-build = "*"
-
-[environments]
-default = { features = ["py315", "build"], solve-group = "default" }
-build = { features = ["py315", "build"], solve-group = "default" }
-test = { features = ["py315", "build"], solve-group = "default" }
-docs = { features = ["py315", "build", "docs"], solve-group = "default" }
-dev = { features = ["dev"], solve-group = "default" }
-build-conda = { features = ["build-conda"] }
-test-py311 = { features = ["py311", "build"] }
-test-py312 = { features = ["py312", "build"] }
-test-py313 = { features = ["py313", "build"] }
-test-py314 = { features = ["py314", "build"] }
-test-py315 = { features = ["py315", "build"] }
 
 [tasks.configure]
 cmd = "cmake -G Ninja -B build -S . -DCMAKE_BUILD_TYPE={{ configuration }} -DCMAKE_VERBOSE_MAKEFILE:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_TESTS:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_UNITTESTS:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_EXAMPLES:BOOL=ON -DYGGDRASIL_RAPIDJSON_SCHEMA_TESTS:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_ASAN:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_UBSAN:BOOL=ON -DYGGDRASIL_RAPIDJSON_SKIP_VALGRIND_TESTS:BOOL=ON -DYGGDRASIL_RAPIDJSON_CREATE_METASCHEMA_FULL:BOOL=ON -DYGGDRASIL_RAPIDJSON_ENABLE_INSTRUMENTATION_OPT:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_THIRDPARTY_GTEST:BOOL=ON {{ extra_flags }}"
@@ -82,7 +54,6 @@ args = [
     { arg = "extra_flags", default = "" },
 ]
 description = "Configure CMake build"
-default-environment = "build"
 inputs = ["CMakeLists.txt", "test/CMakeLists.txt"]
 outputs = ["build/CMakeFiles/"]
 
@@ -104,7 +75,6 @@ depends-on = [
     },
 ]
 description = "Build tests and libraries"
-default-environment = "build"
 inputs = [
     "CMakeLists.txt", "include/yggdrasil_rapidjson/*", "test/*",
     "test/unittest/*.cpp",
@@ -130,7 +100,6 @@ depends-on = [
     },
 ]
 description = "Run unit tests"
-default-environment = "test"
 
 [tasks.test]
 cmd = "ctest -C {{ configuration }} -R {{ suite }} --stop-on-failure"
@@ -151,7 +120,6 @@ depends-on = [
     },
 ]
 description = "Run unit tests"
-default-environment = "test"
 
 [tasks.perftest]
 description = "Run performance tests"
@@ -182,35 +150,79 @@ depends-on = [
     },
 ]
 
-[tasks.docs]
-description = "Build the documentation with Doxygen"
-cmd = "cmake -G Ninja -B build-doc -S . -DYGGDRASIL_RAPIDJSON_BUILD_DOC:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_TESTS:BOOL=OFF -DYGGDRASIL_RAPIDJSON_BUILD_EXAMPLES:BOOL=OFF && cmake --build build-doc --target doc"
-default-environment = "docs"
+[feature.docs.tasks]
+docs = {
+  description = "Build the documentation with Doxygen",
+  cmd = "cmake -G Ninja -B build-doc -S . -DYGGDRASIL_RAPIDJSON_BUILD_DOC:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_TESTS:BOOL=OFF -DYGGDRASIL_RAPIDJSON_BUILD_EXAMPLES:BOOL=OFF && cmake --build build-doc --target doc"
+}
 
-[tasks.build-conda]
-description = "Build conda package with pixi publish"
-args = [
+[feature.dev.tasks]
+clean = {
+  cmd = "python -c \"import glob, shutil; [shutil.rmtree(p, ignore_errors=True) for p in glob.glob('build*') + ['_install', '_skbuild', 'conda_build']]\"",
+  description = "Clean up build products",
+}
+changelog = {
+  cmd = "git-cliff --unreleased --bump --prepend",
+  description = "Update the change log"
+}
+setup-hooks = {
+  description = "Enable the tracked git hooks in githooks/",
+  cmd = "git config core.hooksPath githooks",
+}
+# TODO: Force rebuild so version is updated in
+# include/yggdrasil_rapidjson/yggdrasil_rapidjson_version.h
+update-version = {
+  description = "Update the version",
+  cmd = "python scripts/update_version.py",
+}
+
+[feature.build-conda.tasks]
+build-conda = {
+  description = "Build conda package with pixi publish",
+  args = [
     { arg = "output_dir", default = "build_conda" },
-]
-cmd = "pixi publish --path conda.recipe/recipe.yaml --target-dir {{ output_dir }}"
-default-environment = "build-conda"
+  ],
+  cmd = "pixi publish --path conda.recipe/recipe.yaml --target-dir {{ output_dir }}",
+  default-environment = "build-conda"
+}
 
-[tasks.changelog]
-cmd = "git-cliff --unreleased --bump --prepend"
-description = "Update the change log"
-default-environment = "dev"
+[feature.py311.dependencies]
+python = "3.11.*"
 
-[tasks.setup-hooks]
-description = "Enable the tracked git hooks in githooks/"
-cmd = "git config core.hooksPath githooks"
-default-environment = "dev"
+[feature.py312.dependencies]
+python = "3.12.*"
 
-[tasks.update-version]
-description = "Update the version"
-cmd = "python scripts/update_version.py"
-default-environment = "dev"
+[feature.py313.dependencies]
+python = "3.13.*"
 
-[tasks.make-release]
-description = "Create a release tag, bumping the version in pixi.toml and CMakeLists.txt"
-cmd  = "python scripts/update_version.py --changelog --commit --tag=push --release"
-default-environment = "dev"
+[feature.py314.dependencies]
+python = "3.14.*"
+
+[feature.py315.dependencies]
+python = "3.15.*"
+libpython = "3.15.*"
+
+# This is the python version used by the non-specific environments
+[feature.pydef.dependencies]
+python = "3.15.*"
+libpython = "3.15.*"
+
+[environments]
+default = {
+  features = ["pydef", "test", "docs", "dev"],
+  solve-group = "default"
+}
+test = {
+  features = ["pydef", "test"],
+  solve-group = "default"
+}
+docs = {
+  features = ["pydef", "docs"],
+  solve-group = "default"
+}
+build-conda = ["build-conda"]
+py311 = ["py311", "test"]
+py312 = ["py312", "test"]
+py313 = ["py313", "test"]
+py314 = ["py314", "test"]
+py315 = ["py315", "test"]
