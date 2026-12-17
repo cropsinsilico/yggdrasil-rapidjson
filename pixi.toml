@@ -1,6 +1,6 @@
 [workspace]
 name = "yggdrasil-rapidjson"
-version = "1.1.0.7"
+version = "1.1.0.8"
 description = "Version of rapidjson with extended support for yggdrasil"
 authors = ["Meagan Lang <langmm.astro@gmail.com>"]
 channels = ["conda-forge"]
@@ -57,6 +57,7 @@ Jinja2 = "*"
 [feature.dev.dependencies]
 git = "*"
 git-cliff = "*"
+gh = "*"
 
 [feature.build-conda.dependencies]
 rattler-build = "*"
@@ -195,11 +196,21 @@ cmd = "pixi publish --path conda.recipe/recipe.yaml --target-dir {{ output_dir }
 default-environment = "build-conda"
 
 [tasks.changelog]
-cmd = "git-cliff --unreleased --prepend"
+cmd = "git-cliff --unreleased --bump --prepend"
 description = "Update the change log"
 default-environment = "dev"
 
 [tasks.setup-hooks]
 description = "Enable the tracked git hooks in githooks/"
 cmd = "git config core.hooksPath githooks"
+default-environment = "dev"
+
+[tasks.update-version]
+description = "Update the version"
+cmd = "python scripts/update_version.py"
+default-environment = "dev"
+
+[tasks.make-release]
+description = "Create a release tag, bumping the version in pixi.toml and CMakeLists.txt"
+cmd  = "python scripts/update_version.py --changelog --commit --tag=push --release"
 default-environment = "dev"
