@@ -19,15 +19,17 @@ python = ">=3.11"
 # Required by create_metaschema.py
 requests = "*"
 pyyaml = "*"
-
-[target.unix.dependencies]
 c-compiler = "*"
 cxx-compiler = "*"
 
-# TODO: Verify this can be removed
-[target.win-64.dependencies]
-vc = "14.5.*"
-vs2026_win-64 = "19.51.*"
+# [target.unix.dependencies]
+# c-compiler = "*"
+# cxx-compiler = "*"
+
+# # TODO: Verify this can be removed
+# [target.win-64.dependencies]
+# vc = "14.5.*"
+# vs2026_win-64 = "19.51.*"
 
 [feature.test.dependencies]
 # gtest = "*"
