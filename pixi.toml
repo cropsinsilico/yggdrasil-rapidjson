@@ -222,7 +222,10 @@ docs = {
   features = ["pydef", "docs"],
   solve-group = "default"
 }
-build-conda = ["build-conda"]
+build-conda = {
+  features = ["build-conda"],
+  no-default-feature = true,
+}
 py311 = ["py311", "test"]
 py312 = ["py312", "test"]
 py313 = ["py313", "test"]
