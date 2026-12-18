@@ -2,12 +2,24 @@
 name = "yggdrasil-rapidjson"
 version = "1.1.0.9"
 description = "Version of rapidjson with extended support for yggdrasil"
-authors = ["Meagan Lang <langmm.astro@gmail.com>"]
-channels = ["conda-forge"]
-platforms = ["osx-arm64", "osx-64", "linux-64", "linux-aarch64", "win-64"]
-preview = ["pixi-build"]
+authors = [
+    "Meagan Lang <langmm.astro@gmail.com>",
+]
+channels = [
+    "conda-forge",
+]
+platforms = [
+    "osx-arm64",
+    "osx-64",
+    "linux-64",
+    "linux-aarch64",
+    "win-64",
+]
+preview = [
+    "pixi-build",
+]
 build-variants-files = [
-  "./conda.recipe/conda_build_config.yaml",
+    "./conda.recipe/conda_build_config.yaml",
 ]
 
 [dependencies]
@@ -16,14 +28,12 @@ ninja = "*"
 numpy = ">=1.13.0"
 pkg-config = "*"
 python = ">=3.11"
-# Required by create_metaschema.py
 requests = "*"
 pyyaml = "*"
 c-compiler = "*"
 cxx-compiler = "*"
 
 [feature.test.dependencies]
-# gtest = "*"
 gcovr = "*"
 lcov = "*"
 
@@ -31,153 +41,63 @@ lcov = "*"
 doxygen = "*"
 Jinja2 = "*"
 
+[feature.docs.tasks.docs]
+description = "Build the documentation with Doxygen"
+cmd = "cmake -G Ninja -B build-doc -S . -DYGGDRASIL_RAPIDJSON_BUILD_DOC:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_TESTS:BOOL=OFF -DYGGDRASIL_RAPIDJSON_BUILD_EXAMPLES:BOOL=OFF && cmake --build build-doc --target doc"
+
 [feature.dev.dependencies]
 conda-index = "*"
 gh = "*"
 git = "*"
 git-cliff = "*"
+tomli-w = "*"
+
+[feature.dev.tasks.clean]
+cmd = "python -c \"import glob, shutil; [shutil.rmtree(p, ignore_errors=True) for p in glob.glob('build*') + ['_install', '_skbuild', 'conda_build']]\""
+description = "Clean up build products"
+
+[feature.dev.tasks.changelog]
+cmd = "git-cliff --unreleased --bump --prepend"
+description = "Update the change log"
+
+[feature.dev.tasks.refresh-borrowed]
+description = "Manage borrowed packaging"
+args = [
+    { arg = "command", default = "borrow" },
+]
+cmd = "python scripts/borrowed_tools.py {{ command }}"
+
+[feature.dev.tasks.setup-hooks]
+description = "Enable the tracked git hooks in githooks/"
+cmd = "git config core.hooksPath githooks"
+depends-on = [
+    "refresh-borrowed",
+]
+
+[feature.dev.tasks.refresh-borrowed-downstream]
+description = "Manage borrowed packaging downstream"
+cmd = "python scripts/borrowed_tools.py borrow ./ --downstream"
+depends-on = [
+    "refresh-borrowed",
+]
+
+[feature.dev.tasks.update-version]
+description = "Update the version"
+cmd = "python scripts/update_version.py"
+depends-on = [
+    "refresh-borrowed",
+]
 
 [feature.build-conda.dependencies]
 rattler-build = "*"
 
-[tasks.configure]
-cmd = "cmake -G Ninja -B build -S . -DCMAKE_BUILD_TYPE={{ configuration }} -DCMAKE_VERBOSE_MAKEFILE:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_TESTS:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_UNITTESTS:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_EXAMPLES:BOOL=ON -DYGGDRASIL_RAPIDJSON_SCHEMA_TESTS:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_ASAN:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_UBSAN:BOOL=ON -DYGGDRASIL_RAPIDJSON_SKIP_VALGRIND_TESTS:BOOL=ON -DYGGDRASIL_RAPIDJSON_CREATE_METASCHEMA_FULL:BOOL=ON -DYGGDRASIL_RAPIDJSON_ENABLE_INSTRUMENTATION_OPT:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_THIRDPARTY_GTEST:BOOL=ON {{ extra_flags }}"
+[feature.build-conda.tasks.build-conda]
+description = "Build conda package with pixi publish"
 args = [
-    { arg = "configuration", default = "Debug" },
-    { arg = "extra_flags", default = "" },
-]
-description = "Configure CMake build"
-inputs = ["CMakeLists.txt", "test/CMakeLists.txt"]
-outputs = ["build/CMakeFiles/"]
-
-[tasks.build]
-cmd = "cmake --build build --config {{ configuration }} --target={{ target }} -- -j {{ nproc }}"
-args = [
-    { arg = "target", default = "tests" },
-    { arg = "configuration", default = "Debug" },
-    { arg = "extra_flags", default = "" },
-    { arg = "nproc", default = "8" },
-]
-depends-on = [
-    {
-        task = "configure",
-        args = [
-            "{{ configuration }}",
-            "{{ extra_flags }}"
-        ]
-    },
-]
-description = "Build tests and libraries"
-inputs = [
-    "CMakeLists.txt", "include/yggdrasil_rapidjson/*", "test/*",
-    "test/unittest/*.cpp",
-    "test/perftest/*.cpp",
-]
-outputs = ["build/bin/unittest*", "build/bin/perftest*"]
-
-[tasks.all-tests]
-cmd = "ctest -C {{ configuration }} --stop-on-failure"
-cwd = "build"
-args = [
-    { arg = "configuration", default = "Debug" },
-    { arg = "extra_flags", default = "" },
-]
-depends-on = [
-    {
-        task = "build",
-        args = [
-            "tests",
-            "{{ configuration }}",
-            "{{ extra_flags }}"
-        ],
-    },
-]
-description = "Run unit tests"
-
-[tasks.test]
-cmd = "ctest -C {{ configuration }} -R {{ suite }} --stop-on-failure"
-cwd = "build"
-args = [
-    { arg = "suite", default = "unittest" },
-    { arg = "configuration", default = "Debug" },
-    { arg = "extra_flags", default = "" },
-]
-depends-on = [
-    {
-        task = "build",
-        args = [
-            "tests",
-            "{{ configuration }}",
-            "{{ extra_flags }}"
-        ],
-    },
-]
-description = "Run unit tests"
-
-[tasks.perftest]
-description = "Run performance tests"
-depends-on = [
-    { task = "test", args = ["perftest"] },
-]
-
-[tasks.coverage]
-description = "Run coverage tests"
-depends-on = [
-    { task = "test", args = ["coverage"] },
-]
-
-[tasks.install]
-description = "Install the package"
-cmd = "cmake --install build"
-args = [
-    { arg = "configuration", default = "Release" },
-]
-depends-on = [
-    {
-        task = "build",
-        args = [
-            "tests",  # TODO: Add dummy target to allow selection
-            # "YggdrasilRapidJSON",
-            "{{ configuration }}",
-        ],
-    },
-]
-
-[feature.docs.tasks]
-docs = {
-  description = "Build the documentation with Doxygen",
-  cmd = "cmake -G Ninja -B build-doc -S . -DYGGDRASIL_RAPIDJSON_BUILD_DOC:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_TESTS:BOOL=OFF -DYGGDRASIL_RAPIDJSON_BUILD_EXAMPLES:BOOL=OFF && cmake --build build-doc --target doc"
-}
-
-[feature.dev.tasks]
-clean = {
-  cmd = "python -c \"import glob, shutil; [shutil.rmtree(p, ignore_errors=True) for p in glob.glob('build*') + ['_install', '_skbuild', 'conda_build']]\"",
-  description = "Clean up build products",
-}
-changelog = {
-  cmd = "git-cliff --unreleased --bump --prepend",
-  description = "Update the change log"
-}
-setup-hooks = {
-  description = "Enable the tracked git hooks in githooks/",
-  cmd = "git config core.hooksPath githooks",
-}
-# TODO: Force rebuild so version is updated in
-# include/yggdrasil_rapidjson/yggdrasil_rapidjson_version.h
-update-version = {
-  description = "Update the version",
-  cmd = "python scripts/update_version.py",
-}
-
-[feature.build-conda.tasks]
-build-conda = {
-  description = "Build conda package with pixi publish",
-  args = [
     { arg = "output_dir", default = "build_conda" },
-  ],
-  cmd = "pixi publish --path conda.recipe/recipe.yaml --target-dir {{ output_dir }}",
-  default-environment = "build-conda"
-}
+]
+cmd = "pixi publish --path conda.recipe/recipe.yaml --target-dir {{ output_dir }}"
+default-environment = "build-conda"
 
 [feature.py311.dependencies]
 python = "3.11.*"
@@ -195,30 +115,167 @@ python = "3.14.*"
 python = "3.15.*"
 libpython = "3.15.*"
 
-# This is the python version used by the non-specific environments
 [feature.pydef.dependencies]
 python = "3.15.*"
 libpython = "3.15.*"
 
+[tasks.configure]
+cmd = "cmake -G Ninja -B build -S . -DCMAKE_BUILD_TYPE={{ configuration }} -DCMAKE_VERBOSE_MAKEFILE:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_TESTS:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_UNITTESTS:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_EXAMPLES:BOOL=ON -DYGGDRASIL_RAPIDJSON_SCHEMA_TESTS:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_ASAN:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_UBSAN:BOOL=ON -DYGGDRASIL_RAPIDJSON_SKIP_VALGRIND_TESTS:BOOL=ON -DYGGDRASIL_RAPIDJSON_CREATE_METASCHEMA_FULL:BOOL=ON -DYGGDRASIL_RAPIDJSON_ENABLE_INSTRUMENTATION_OPT:BOOL=ON -DYGGDRASIL_RAPIDJSON_BUILD_THIRDPARTY_GTEST:BOOL=ON {{ extra_flags }}"
+args = [
+    { arg = "configuration", default = "Debug" },
+    { arg = "extra_flags", default = "" },
+]
+description = "Configure CMake build"
+inputs = [
+    "CMakeLists.txt",
+    "test/CMakeLists.txt",
+]
+outputs = [
+    "build/CMakeFiles/",
+]
+
+[tasks.build]
+cmd = "cmake --build build --config {{ configuration }} --target={{ target }} -- -j {{ nproc }}"
+args = [
+    { arg = "target", default = "tests" },
+    { arg = "configuration", default = "Debug" },
+    { arg = "extra_flags", default = "" },
+    { arg = "nproc", default = "8" },
+]
+description = "Build tests and libraries"
+inputs = [
+    "CMakeLists.txt",
+    "include/yggdrasil_rapidjson/*",
+    "test/*",
+    "test/unittest/*.cpp",
+    "test/perftest/*.cpp",
+]
+outputs = [
+    "build/bin/unittest*",
+    "build/bin/perftest*",
+]
+
+[[tasks.build.depends-on]]
+task = "configure"
+args = [
+    "{{ configuration }}",
+    "{{ extra_flags }}",
+]
+
+[tasks.all-tests]
+cmd = "ctest -C {{ configuration }} --stop-on-failure"
+cwd = "build"
+args = [
+    { arg = "configuration", default = "Debug" },
+    { arg = "extra_flags", default = "" },
+]
+description = "Run unit tests"
+
+[[tasks.all-tests.depends-on]]
+task = "build"
+args = [
+    "tests",
+    "{{ configuration }}",
+    "{{ extra_flags }}",
+]
+
+[tasks.test]
+cmd = "ctest -C {{ configuration }} -R {{ suite }} --stop-on-failure"
+cwd = "build"
+args = [
+    { arg = "suite", default = "unittest" },
+    { arg = "configuration", default = "Debug" },
+    { arg = "extra_flags", default = "" },
+]
+description = "Run unit tests"
+
+[[tasks.test.depends-on]]
+task = "build"
+args = [
+    "tests",
+    "{{ configuration }}",
+    "{{ extra_flags }}",
+]
+
+[tasks.perftest]
+description = "Run performance tests"
+
+[[tasks.perftest.depends-on]]
+task = "test"
+args = [
+    "perftest",
+]
+
+[tasks.coverage]
+description = "Run coverage tests"
+
+[[tasks.coverage.depends-on]]
+task = "test"
+args = [
+    "coverage",
+]
+
+[tasks.install]
+description = "Install the package"
+cmd = "cmake --install build"
+args = [
+    { arg = "configuration", default = "Release" },
+]
+
+[[tasks.install.depends-on]]
+task = "build"
+args = [
+    "tests",
+    "{{ configuration }}",
+]
+
 [environments]
-default = {
-  features = ["pydef", "test", "docs", "dev"],
-  solve-group = "default"
-}
-test = {
-  features = ["pydef", "test"],
-  solve-group = "default"
-}
-docs = {
-  features = ["pydef", "docs"],
-  solve-group = "default"
-}
-build-conda = {
-  features = ["build-conda"],
-  no-default-feature = true,
-}
-py311 = ["py311", "test"]
-py312 = ["py312", "test"]
-py313 = ["py313", "test"]
-py314 = ["py314", "test"]
-py315 = ["py315", "test"]
+py311 = [
+    "py311",
+    "test",
+]
+py312 = [
+    "py312",
+    "test",
+]
+py313 = [
+    "py313",
+    "test",
+]
+py314 = [
+    "py314",
+    "test",
+]
+py315 = [
+    "py315",
+    "test",
+]
+
+[environments.default]
+features = [
+    "pydef",
+    "test",
+    "docs",
+    "dev",
+]
+solve-group = "default"
+
+[environments.test]
+features = [
+    "pydef",
+    "test",
+]
+solve-group = "default"
+
+[environments.docs]
+features = [
+    "pydef",
+    "docs",
+]
+solve-group = "default"
+
+[environments.build-conda]
+features = [
+    "build-conda",
+]
+no-default-feature = true

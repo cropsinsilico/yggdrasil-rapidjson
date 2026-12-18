@@ -5,7 +5,6 @@ owner = "cropsinsilico"
 repo = "yggdrasil-rapidjson"
 
 [changelog]
-# Used by `--prepend` to remove the previous header.
 header = """
 # Change Log
 All notable changes to this project will be documented in this file.
@@ -45,7 +44,7 @@ postprocessors = [
 # render body even when there are no releases to process
 # render_always = true
 # output file path
-# output = "test.md"
+# output = "CHANGELOG.md"
 
 [git]
 # Parse commits according to the conventional commits specification.
