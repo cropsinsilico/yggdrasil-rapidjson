@@ -107,7 +107,7 @@ def next_version(base: tuple, part: str | None = None) -> str:
     base_next = list(base)
     if part is None:
         part = PART_NAMES[len(base) - 1]
-    if part = "none":
+    if part == "none":
         pass
     elif part in PART_NAMES:
         idx = PART_NAMES.index(part)
